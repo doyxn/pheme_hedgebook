@@ -1,4 +1,4 @@
-package com.pheme.dto;
+package com.pheme.entity;
 
 import jakarta.persistence.Entity;
 import jakarta.persistence.Id;
