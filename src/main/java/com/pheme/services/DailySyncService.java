@@ -1,5 +1,5 @@
 import org.springframework.stereotype.Service;
 
 @Service
-public class DailySyncService() {
+public class DailySyncService {
 }
