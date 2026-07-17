@@ -2,3 +2,5 @@
 .idea
 target
 */notes.txt
+
+*.yml
