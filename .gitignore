@@ -1,6 +1,36 @@
-.gitignore
-.idea
-target
-*/notes.txt
+# IDE / editor files
+.idea/
+.vscode/
+*.iml
 
-*.yml
+# Build output
+/target/
+build/
+**/target/
+
+# Logs
+*.log
+
+# Local notes / scratch files
+notes.txt
+*.tmp
+
+# OS files
+.DS_Store
+Thumbs.db
+
+# Local environment/config overrides
+.env
+.env.*
+application-local.yml
+
+# Java/Spring generated artifacts
+*.class
+*.jar
+*.war
+*.ear
+
+# Database/local state
+*.db
+*.sqlite
+*.sqlite3

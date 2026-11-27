@@ -1,25 +1,53 @@
-package com.pheme.client;
+package com.pheme.provider.kalshi.client;
 
-import com.pheme.provider.kalshi.dto.GetEventResponse;
-import com.pheme.provider.kalshi.dto.KalshiMarketResponse;
-import com.pheme.provider.kalshi.dto.KalshiSeriesResponse;
+import com.pheme.provider.kalshi.dto.KalshiEventDTO;
+import com.pheme.provider.kalshi.dto.KalshiEventsResponse;
+import com.pheme.provider.kalshi.dto.KalshiMarketDTO;
+import com.pheme.provider.kalshi.dto.KalshiMarketsResponse;
+import org.springframework.stereotype.Component;
+import org.springframework.web.reactive.function.client.WebClient;
 
+import java.util.Collections;
 import java.util.List;
 
+@Component
 public class KalshiClient {
 
-    private List<KalshiMarketResponse> getMarkets(){
-        List<KalshiMarketResponse> marketResponseList;
-        return marketResponseList;
+    private final WebClient webClient;
+
+    public KalshiClient(WebClient webClient) {
+        this.webClient = webClient;
     }
 
-    public GetEventResponse getEvent(String ticker){
-        GetEventResponse eventResponse = new GetEventResponse();
-        return eventResponse;
+    public KalshiEventsResponse getEvents() {
+        return webClient.get()
+                .uri("/events")
+                .retrieve()
+                .bodyToMono(KalshiEventsResponse.class)
+                .block();
     }
 
-    public List<KalshiSeriesResponse> getSeries(){
-        List<KalshiSeriesResponse> seriesResponseList;
-        return seriesResponseList;
+    public KalshiMarketsResponse getMarkets() {
+        return webClient.get()
+                .uri("/markets")
+                .retrieve()
+                .bodyToMono(KalshiMarketsResponse.class)
+                .block();
+    }
+
+    public KalshiEventDTO getEvent(String eventTicker) {
+        return webClient.get()
+                .uri("/events/{ticker}", eventTicker)
+                .retrieve()
+                .bodyToMono(KalshiEventDTO.class)
+                .block();
+    }
+
+    public KalshiMarketDTO getMarket(String marketTicker) {
+        return webClient.get()
+                .uri("/markets/{ticker}", marketTicker)
+                .retrieve()
+                .bodyToMono(KalshiMarketDTO.class)
+                .block();
     }
 }

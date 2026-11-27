@@ -14,7 +14,6 @@ public class Company {
     private String sector;
     private String subIndustry;
     private String headquarters;
-    private LocalDate sp500added;
     private String cik;
     private Integer founded;
 

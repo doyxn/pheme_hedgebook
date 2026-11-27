@@ -102,7 +102,7 @@ public class KalshiMarketResponse {
     private String priceLevelStructure;
 
     @JsonProperty("price_ranges")
-    private List<PriceRange> priceRanges;
+    private List<KalshiPriceRange> priceRanges;
 
     private String title;
 
@@ -148,7 +148,7 @@ public class KalshiMarketResponse {
     private String mveCollectionTicker;
 
     @JsonProperty("mve_selected_legs")
-    private List<MveSelectedLeg> mveSelectedLegs;
+    private List<KalshiMveSelectedLeg> mveSelectedLegs;
 
     @JsonProperty("primary_participant_key")
     private String primaryParticipantKey;
