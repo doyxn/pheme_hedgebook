@@ -4,6 +4,7 @@ import com.pheme.provider.kalshi.dto.KalshiEventDTO;
 import com.pheme.provider.kalshi.dto.KalshiEventsResponse;
 import com.pheme.provider.kalshi.dto.KalshiMarketDTO;
 import com.pheme.provider.kalshi.dto.KalshiMarketsResponse;
+import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.stereotype.Component;
 import org.springframework.web.reactive.function.client.WebClient;
 
@@ -15,7 +16,7 @@ public class KalshiClient {
 
     private final WebClient webClient;
 
-    public KalshiClient(WebClient webClient) {
+    public KalshiClient(@Qualifier("kalshiWebClient") WebClient webClient) {
         this.webClient = webClient;
     }
 
