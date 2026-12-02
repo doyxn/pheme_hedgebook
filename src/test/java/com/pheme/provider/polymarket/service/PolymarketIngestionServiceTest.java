@@ -99,6 +99,32 @@ class PolymarketIngestionServiceTest {
         verify(polymarketClient).getEvents(PAGE_SIZE, 2, true, false);
         verify(polymarketClient).getEvents(PAGE_SIZE, 4, true, false);
         verify(polymarketClient, never()).getEvents(PAGE_SIZE, 6, true, false);
+        verify(eventRepository, never()).findByClosedFalse();
+    }
+
+    @Test
+    void ingestRefreshesStoredOpenEventsMissingFromOpenListing() {
+        PolymarketEvent stillOpen = new PolymarketEvent();
+        stillOpen.setPolymarketId("e1");
+        PolymarketEvent nowClosed = new PolymarketEvent();
+        nowClosed.setPolymarketId("e9");
+        nowClosed.setClosed(false);
+        when(polymarketClient.getEvents(PAGE_SIZE, 0, true, false)).thenReturn(List.of(eventDto("e1")));
+        when(eventRepository.findByClosedFalse()).thenReturn(List.of(stillOpen, nowClosed));
+        when(eventRepository.findByPolymarketId("e9")).thenReturn(Optional.of(nowClosed));
+        PolymarketEventDTO closedDto = eventDto("e9", marketDto("m9"));
+        closedDto.setClosed(true);
+        when(polymarketClient.getEvent("e9")).thenReturn(closedDto);
+
+        PolymarketIngestionResult result = ingestionService.ingest();
+
+        assertThat(result).isEqualTo(new PolymarketIngestionResult(1, 0));
+        verify(polymarketClient, never()).getEvent("e1");
+        verify(eventRepository).save(nowClosed);
+        assertThat(nowClosed.getClosed()).isTrue();
+        ArgumentCaptor<PolymarketMarket> marketCaptor = ArgumentCaptor.forClass(PolymarketMarket.class);
+        verify(marketRepository).save(marketCaptor.capture());
+        assertThat(marketCaptor.getValue().getPolymarketId()).isEqualTo("m9");
     }
 
     @Test

@@ -15,7 +15,9 @@ import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Service;
 
 import java.time.OffsetDateTime;
+import java.util.HashSet;
 import java.util.List;
+import java.util.Set;
 
 @Service
 public class PolymarketIngestionService {
@@ -47,16 +49,20 @@ public class PolymarketIngestionService {
         log.info("Starting Polymarket ingestion");
         int eventCount = 0;
         int marketCount = 0;
+        Set<String> seenEventIds = new HashSet<>();
+        boolean fetchedAllOpenEvents = false;
 
         try {
             for (int page = 0; page < maxPages; page++) {
                 List<PolymarketEventDTO> events = polymarketClient.getEvents(pageSize, page * pageSize, true, false);
                 if (events == null || events.isEmpty()) {
+                    fetchedAllOpenEvents = true;
                     break;
                 }
 
                 for (PolymarketEventDTO dto : events) {
                     saveEvent(dto);
+                    seenEventIds.add(dto.getId());
                     eventCount++;
                     if (dto.getMarkets() != null) {
                         for (PolymarketMarketDTO marketDto : dto.getMarkets()) {
@@ -67,8 +73,13 @@ public class PolymarketIngestionService {
                 }
 
                 if (events.size() < pageSize) {
+                    fetchedAllOpenEvents = true;
                     break;
                 }
+            }
+
+            if (fetchedAllOpenEvents) {
+                refreshEventsNoLongerOpen(seenEventIds);
             }
             log.info("Polymarket ingestion completed: {} events, {} markets", eventCount, marketCount);
         } catch (Exception ex) {
@@ -98,6 +109,14 @@ public class PolymarketIngestionService {
             return null;
         }
         return saveMarket(dto, null);
+    }
+
+    private void refreshEventsNoLongerOpen(Set<String> openEventIds) {
+        for (PolymarketEvent stored : eventRepository.findByClosedFalse()) {
+            if (!openEventIds.contains(stored.getPolymarketId())) {
+                ingestEvent(stored.getPolymarketId());
+            }
+        }
     }
 
     private PolymarketEvent saveEvent(PolymarketEventDTO dto) {
