@@ -41,14 +41,19 @@ public class PolymarketMarket {
 
     private String outcomePrices;
 
+    @Column(precision = 19, scale = 6)
     private BigDecimal yesPrice;
 
+    @Column(precision = 19, scale = 6)
     private BigDecimal noPrice;
 
+    @Column(precision = 19, scale = 6)
     private BigDecimal lastTradePrice;
 
+    @Column(precision = 19, scale = 6)
     private BigDecimal bestBid;
 
+    @Column(precision = 19, scale = 6)
     private BigDecimal bestAsk;
 
     private BigDecimal volume;
