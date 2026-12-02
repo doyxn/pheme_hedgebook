@@ -31,11 +31,12 @@ public class PolymarketEvent {
 
     private String title;
 
-    @Column(length = 10000)
+    @Column(columnDefinition = "TEXT")
     private String description;
 
     private String category;
 
+    @Column(columnDefinition = "TEXT")
     private String tags;
 
     private Boolean active;

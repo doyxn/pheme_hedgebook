@@ -31,10 +31,10 @@ public class PolymarketMarket {
 
     private String slug;
 
-    @Column(length = 1000)
+    @Column(columnDefinition = "TEXT")
     private String question;
 
-    @Column(length = 10000)
+    @Column(columnDefinition = "TEXT")
     private String description;
 
     private String outcomes;
