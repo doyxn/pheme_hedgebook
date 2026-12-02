@@ -35,11 +35,15 @@ class PolymarketClientTest {
     private final AtomicReference<ClientRequest> lastRequest = new AtomicReference<>();
 
     private PolymarketClient clientReturning(String body) {
+        return clientReturning(HttpStatus.OK, body);
+    }
+
+    private PolymarketClient clientReturning(HttpStatus status, String body) {
         WebClient webClient = WebClient.builder()
                 .baseUrl("https://gamma-api.polymarket.com")
                 .exchangeFunction(request -> {
                     lastRequest.set(request);
-                    return Mono.just(ClientResponse.create(HttpStatus.OK)
+                    return Mono.just(ClientResponse.create(status)
                             .header(HttpHeaders.CONTENT_TYPE, MediaType.APPLICATION_JSON_VALUE)
                             .body(body)
                             .build());
@@ -103,5 +107,23 @@ class PolymarketClientTest {
 
         assertThat(lastRequest.get().url().getPath()).isEqualTo("/markets/slug/kraken-ipo-in-2025");
         assertThat(market.getSlug()).isEqualTo("kraken-ipo-in-2025");
+    }
+
+    @Test
+    void singleItemLookupsReturnNullWhenGammaReturns404() {
+        PolymarketClient client = clientReturning(HttpStatus.NOT_FOUND, "{\"type\":\"not found error\",\"error\":\"id not found\"}");
+
+        assertThat(client.getEvent("missing")).isNull();
+        assertThat(client.getMarket("missing")).isNull();
+        assertThat(client.getEventBySlug("missing")).isNull();
+        assertThat(client.getMarketBySlug("missing")).isNull();
+    }
+
+    @Test
+    void singleItemLookupsStillThrowOnServerErrors() {
+        PolymarketClient client = clientReturning(HttpStatus.INTERNAL_SERVER_ERROR, "{}");
+
+        org.assertj.core.api.Assertions.assertThatThrownBy(() -> client.getEvent("16183"))
+                .isInstanceOf(org.springframework.web.reactive.function.client.WebClientResponseException.InternalServerError.class);
     }
 }

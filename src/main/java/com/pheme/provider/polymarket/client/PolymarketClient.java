@@ -6,6 +6,8 @@ import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.core.ParameterizedTypeReference;
 import org.springframework.stereotype.Component;
 import org.springframework.web.reactive.function.client.WebClient;
+import org.springframework.web.reactive.function.client.WebClientResponseException;
+import reactor.core.publisher.Mono;
 
 import java.util.List;
 
@@ -54,6 +56,7 @@ public class PolymarketClient {
                 .uri("/events/{id}", id)
                 .retrieve()
                 .bodyToMono(PolymarketEventDTO.class)
+                .onErrorResume(WebClientResponseException.NotFound.class, ex -> Mono.empty())
                 .block();
     }
 
@@ -62,6 +65,7 @@ public class PolymarketClient {
                 .uri("/markets/{id}", id)
                 .retrieve()
                 .bodyToMono(PolymarketMarketDTO.class)
+                .onErrorResume(WebClientResponseException.NotFound.class, ex -> Mono.empty())
                 .block();
     }
 
@@ -70,6 +74,7 @@ public class PolymarketClient {
                 .uri("/events/slug/{slug}", slug)
                 .retrieve()
                 .bodyToMono(PolymarketEventDTO.class)
+                .onErrorResume(WebClientResponseException.NotFound.class, ex -> Mono.empty())
                 .block();
     }
 
@@ -78,6 +83,7 @@ public class PolymarketClient {
                 .uri("/markets/slug/{slug}", slug)
                 .retrieve()
                 .bodyToMono(PolymarketMarketDTO.class)
+                .onErrorResume(WebClientResponseException.NotFound.class, ex -> Mono.empty())
                 .block();
     }
 }
