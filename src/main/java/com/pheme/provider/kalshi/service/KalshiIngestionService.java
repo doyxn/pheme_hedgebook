@@ -3,103 +3,179 @@ package com.pheme.provider.kalshi.service;
 import com.pheme.entity.KalshiEvent;
 import com.pheme.entity.KalshiMarket;
 import com.pheme.provider.kalshi.client.KalshiClient;
-import com.pheme.provider.kalshi.dto.KalshiEventDTO;
-import com.pheme.provider.kalshi.dto.KalshiEventsResponse;
-import com.pheme.provider.kalshi.dto.KalshiMarketDTO;
-import com.pheme.provider.kalshi.dto.KalshiMarketsResponse;
+import com.pheme.provider.kalshi.dto.GetEventResponse;
+import com.pheme.provider.kalshi.dto.GetEventsResponse;
+import com.pheme.provider.kalshi.dto.GetMarketResponse;
+import com.pheme.provider.kalshi.dto.GetMarketsResponse;
+import com.pheme.provider.kalshi.dto.KalshiEventResponse;
+import com.pheme.provider.kalshi.dto.KalshiIngestionResult;
+import com.pheme.provider.kalshi.dto.KalshiMarketResponse;
+import com.pheme.provider.kalshi.mapper.EventMapper;
+import com.pheme.provider.kalshi.mapper.MarketMapper;
 import com.pheme.provider.kalshi.repository.KalshiEventRepository;
 import com.pheme.provider.kalshi.repository.KalshiMarketRepository;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Service;
 
 import java.time.OffsetDateTime;
+import java.util.HashSet;
 import java.util.List;
+import java.util.Set;
 
 @Service
 public class KalshiIngestionService {
 
     private static final Logger log = LoggerFactory.getLogger(KalshiIngestionService.class);
 
+    static final String OPEN_EVENT_STATUS = "open";
+    static final List<String> OPEN_MARKET_STATUSES = List.of("initialized", "inactive", "active");
+    static final int REFRESH_BATCH_SIZE = 100;
+
     private final KalshiClient kalshiClient;
     private final KalshiEventRepository eventRepository;
     private final KalshiMarketRepository marketRepository;
+    private final EventMapper eventMapper;
+    private final MarketMapper marketMapper;
+    private final int pageSize;
+    private final int maxPages;
 
     public KalshiIngestionService(KalshiClient kalshiClient,
                                   KalshiEventRepository eventRepository,
-                                  KalshiMarketRepository marketRepository) {
+                                  KalshiMarketRepository marketRepository,
+                                  EventMapper eventMapper,
+                                  MarketMapper marketMapper,
+                                  @Value("${kalshi.ingestion.page-size:200}") int pageSize,
+                                  @Value("${kalshi.ingestion.max-pages:10}") int maxPages) {
         this.kalshiClient = kalshiClient;
         this.eventRepository = eventRepository;
         this.marketRepository = marketRepository;
+        this.eventMapper = eventMapper;
+        this.marketMapper = marketMapper;
+        this.pageSize = pageSize;
+        this.maxPages = maxPages;
     }
 
-    public void ingest() {
+    public KalshiIngestionResult ingest() {
         log.info("Starting Kalshi ingestion");
+        int eventCount = 0;
+        int marketCount = 0;
+        Set<String> seenMarketTickers = new HashSet<>();
+        boolean fetchedAllOpenEvents = false;
+        String cursor = null;
 
         try {
-            KalshiEventsResponse eventsResponse = kalshiClient.getEvents();
-            List<KalshiEventDTO> eventDtos = eventsResponse.getEvents();
-            log.info("Retrieved {} events", eventDtos == null ? 0 : eventDtos.size());
+            for (int page = 0; page < maxPages; page++) {
+                GetEventsResponse response = kalshiClient.getEvents(pageSize, cursor, OPEN_EVENT_STATUS, true);
+                List<KalshiEventResponse> events = response == null ? null : response.getEvents();
+                if (events == null || events.isEmpty()) {
+                    fetchedAllOpenEvents = true;
+                    break;
+                }
 
-            if (eventDtos != null) {
-                for (KalshiEventDTO dto : eventDtos) {
-                    saveEvent(dto);
+                for (KalshiEventResponse dto : events) {
+                    KalshiEvent event = saveEvent(dto);
+                    eventCount++;
+                    if (dto.getMarkets() != null) {
+                        for (KalshiMarketResponse marketDto : dto.getMarkets()) {
+                            saveMarket(marketDto, event);
+                            seenMarketTickers.add(marketDto.getTicker());
+                            marketCount++;
+                        }
+                    }
+                }
+
+                cursor = response.getCursor();
+                if (cursor == null || cursor.isBlank()) {
+                    fetchedAllOpenEvents = true;
+                    break;
                 }
             }
 
-            KalshiMarketsResponse marketsResponse = kalshiClient.getMarkets();
-            List<KalshiMarketDTO> marketDtos = marketsResponse.getMarkets();
-            log.info("Retrieved {} markets", marketDtos == null ? 0 : marketDtos.size());
-
-            if (marketDtos != null) {
-                for (KalshiMarketDTO dto : marketDtos) {
-                    saveMarket(dto);
-                }
+            if (fetchedAllOpenEvents) {
+                refreshMarketsNoLongerOpen(seenMarketTickers);
             }
-
-            log.info("Kalshi ingestion completed");
+            log.info("Kalshi ingestion completed: {} events, {} markets", eventCount, marketCount);
         } catch (Exception ex) {
             log.error("Kalshi ingestion failed", ex);
         }
+
+        return new KalshiIngestionResult(eventCount, marketCount);
     }
 
-    private void saveEvent(KalshiEventDTO dto) {
+    public KalshiEvent ingestEvent(String eventTicker) {
+        GetEventResponse response = kalshiClient.getEvent(eventTicker);
+        if (response == null || response.getEvent() == null) {
+            return null;
+        }
+        KalshiEvent event = saveEvent(response.getEvent());
+        List<KalshiMarketResponse> markets = response.getMarkets() != null
+                ? response.getMarkets()
+                : response.getEvent().getMarkets();
+        if (markets != null) {
+            for (KalshiMarketResponse marketDto : markets) {
+                saveMarket(marketDto, event);
+            }
+        }
+        return event;
+    }
+
+    public KalshiMarket ingestMarket(String ticker) {
+        GetMarketResponse response = kalshiClient.getMarket(ticker);
+        if (response == null || response.getMarket() == null) {
+            return null;
+        }
+        KalshiMarketResponse dto = response.getMarket();
+        KalshiEvent event = eventRepository.findByEventTicker(dto.getEventTicker()).orElse(null);
+        return saveMarket(dto, event);
+    }
+
+    private void refreshMarketsNoLongerOpen(Set<String> openMarketTickers) {
+        List<String> stale = marketRepository.findByStatusIn(OPEN_MARKET_STATUSES).stream()
+                .map(KalshiMarket::getTicker)
+                .filter(ticker -> !openMarketTickers.contains(ticker))
+                .toList();
+
+        for (int i = 0; i < stale.size(); i += REFRESH_BATCH_SIZE) {
+            List<String> batch = stale.subList(i, Math.min(i + REFRESH_BATCH_SIZE, stale.size()));
+            GetMarketsResponse response = kalshiClient.getMarketsByTickers(batch);
+            if (response == null || response.getMarkets() == null) {
+                continue;
+            }
+            for (KalshiMarketResponse dto : response.getMarkets()) {
+                KalshiEvent event = eventRepository.findByEventTicker(dto.getEventTicker()).orElse(null);
+                saveMarket(dto, event);
+            }
+        }
+    }
+
+    private KalshiEvent saveEvent(KalshiEventResponse dto) {
         KalshiEvent entity = eventRepository.findByEventTicker(dto.getEventTicker())
                 .orElseGet(KalshiEvent::new);
 
-        entity.setEventTicker(dto.getEventTicker());
-        entity.setTitle(dto.getTitle());
-        entity.setCategory(dto.getCategory());
-        entity.setStatus(dto.getStatus());
-        entity.setCloseTime(dto.getCloseTime());
+        eventMapper.updateEvent(entity, dto);
         entity.setUpdatedAt(OffsetDateTime.now());
-
         if (entity.getCreatedAt() == null) {
             entity.setCreatedAt(OffsetDateTime.now());
         }
 
-        eventRepository.save(entity);
+        return eventRepository.save(entity);
     }
 
-    private void saveMarket(KalshiMarketDTO dto) {
+    private KalshiMarket saveMarket(KalshiMarketResponse dto, KalshiEvent event) {
         KalshiMarket entity = marketRepository.findByTicker(dto.getTicker())
                 .orElseGet(KalshiMarket::new);
 
-        entity.setTicker(dto.getTicker());
-        entity.setEventTicker(dto.getEventTicker());
-        entity.setTitle(dto.getTitle());
-        entity.setSubtitle(dto.getSubtitle());
-        entity.setYesPrice(dto.getYesPrice());
-        entity.setNoPrice(dto.getNoPrice());
-        entity.setVolume(dto.getVolume());
-        entity.setStatus(dto.getStatus());
-        entity.setCloseTime(dto.getCloseTime());
+        marketMapper.updateMarket(entity, dto);
+        if (event != null) {
+            entity.setEvent(event);
+        }
         entity.setUpdatedAt(OffsetDateTime.now());
-
         if (entity.getCreatedAt() == null) {
             entity.setCreatedAt(OffsetDateTime.now());
         }
 
-        marketRepository.save(entity);
+        return marketRepository.save(entity);
     }
 }

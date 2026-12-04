@@ -106,6 +106,10 @@ public class KalshiMarketResponse {
 
     private String title;
 
+    private String status;
+
+    private String result;
+
     private String subtitle;
 
     @JsonProperty("expected_expiration_time")
@@ -133,10 +137,10 @@ public class KalshiMarketResponse {
     private String earlyCloseCondition;
 
     @JsonProperty("floor_strike")
-    private Integer floorStrike;
+    private Double floorStrike;
 
     @JsonProperty("cap_strike")
-    private Integer capStrike;
+    private Double capStrike;
 
     @JsonProperty("functional_strike")
     private String functionalStrike;

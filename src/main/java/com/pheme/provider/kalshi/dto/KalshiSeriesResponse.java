@@ -21,6 +21,7 @@ public class KalshiSeriesResponse {
 
     private List<String> tags;
 
+    @JsonProperty("settlement_sources")
     private List<KalshiSettlementSource> settlementSources;
 
     @JsonProperty("contract_url")
@@ -29,12 +30,16 @@ public class KalshiSeriesResponse {
     @JsonProperty("contract_terms_url")
     private String contractTermsUrl;
 
+    @JsonProperty("fee_type")
     private String feeType;
 
+    @JsonProperty("fee_multiplier")
     private Double feeMultiplier;
 
+    @JsonProperty("additional_prohibitions")
     private List<String> additionalProhibitions;
 
+    @JsonProperty("product_metadata")
     private Map<String, Object> productMetadata;
 
     @JsonProperty("volume_fp")

@@ -1,53 +1,93 @@
 package com.pheme.provider.kalshi.client;
 
-import com.pheme.provider.kalshi.dto.KalshiEventDTO;
-import com.pheme.provider.kalshi.dto.KalshiEventsResponse;
-import com.pheme.provider.kalshi.dto.KalshiMarketDTO;
-import com.pheme.provider.kalshi.dto.KalshiMarketsResponse;
+import com.pheme.provider.kalshi.dto.GetEventResponse;
+import com.pheme.provider.kalshi.dto.GetEventsResponse;
+import com.pheme.provider.kalshi.dto.GetMarketResponse;
+import com.pheme.provider.kalshi.dto.GetMarketsResponse;
+import com.pheme.provider.kalshi.dto.GetSeriesResponse;
+import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.stereotype.Component;
 import org.springframework.web.reactive.function.client.WebClient;
+import org.springframework.web.reactive.function.client.WebClientResponseException;
+import reactor.core.publisher.Mono;
 
-import java.util.Collections;
-import java.util.List;
+import java.util.Collection;
+import java.util.Optional;
 
 @Component
 public class KalshiClient {
 
     private final WebClient webClient;
 
-    public KalshiClient(WebClient webClient) {
+    public KalshiClient(@Qualifier("kalshiWebClient") WebClient webClient) {
         this.webClient = webClient;
     }
 
-    public KalshiEventsResponse getEvents() {
+    public GetEventsResponse getEvents(int limit, String cursor, String status, boolean withNestedMarkets) {
         return webClient.get()
-                .uri("/events")
+                .uri(uriBuilder -> uriBuilder.path("/events")
+                        .queryParam("limit", limit)
+                        .queryParamIfPresent("cursor", Optional.ofNullable(blankToNull(cursor)))
+                        .queryParamIfPresent("status", Optional.ofNullable(status))
+                        .queryParam("with_nested_markets", withNestedMarkets)
+                        .build())
                 .retrieve()
-                .bodyToMono(KalshiEventsResponse.class)
+                .bodyToMono(GetEventsResponse.class)
                 .block();
     }
 
-    public KalshiMarketsResponse getMarkets() {
+    public GetMarketsResponse getMarkets(int limit, String cursor, String status, String eventTicker) {
         return webClient.get()
-                .uri("/markets")
+                .uri(uriBuilder -> uriBuilder.path("/markets")
+                        .queryParam("limit", limit)
+                        .queryParamIfPresent("cursor", Optional.ofNullable(blankToNull(cursor)))
+                        .queryParamIfPresent("status", Optional.ofNullable(status))
+                        .queryParamIfPresent("event_ticker", Optional.ofNullable(eventTicker))
+                        .build())
                 .retrieve()
-                .bodyToMono(KalshiMarketsResponse.class)
+                .bodyToMono(GetMarketsResponse.class)
                 .block();
     }
 
-    public KalshiEventDTO getEvent(String eventTicker) {
+    public GetMarketsResponse getMarketsByTickers(Collection<String> tickers) {
+        return webClient.get()
+                .uri(uriBuilder -> uriBuilder.path("/markets")
+                        .queryParam("limit", tickers.size())
+                        .queryParam("tickers", String.join(",", tickers))
+                        .build())
+                .retrieve()
+                .bodyToMono(GetMarketsResponse.class)
+                .block();
+    }
+
+    public GetEventResponse getEvent(String eventTicker) {
         return webClient.get()
                 .uri("/events/{ticker}", eventTicker)
                 .retrieve()
-                .bodyToMono(KalshiEventDTO.class)
+                .bodyToMono(GetEventResponse.class)
+                .onErrorResume(WebClientResponseException.NotFound.class, ex -> Mono.empty())
                 .block();
     }
 
-    public KalshiMarketDTO getMarket(String marketTicker) {
+    public GetMarketResponse getMarket(String marketTicker) {
         return webClient.get()
                 .uri("/markets/{ticker}", marketTicker)
                 .retrieve()
-                .bodyToMono(KalshiMarketDTO.class)
+                .bodyToMono(GetMarketResponse.class)
+                .onErrorResume(WebClientResponseException.NotFound.class, ex -> Mono.empty())
                 .block();
+    }
+
+    public GetSeriesResponse getSeries(String seriesTicker) {
+        return webClient.get()
+                .uri("/series/{ticker}", seriesTicker)
+                .retrieve()
+                .bodyToMono(GetSeriesResponse.class)
+                .onErrorResume(WebClientResponseException.NotFound.class, ex -> Mono.empty())
+                .block();
+    }
+
+    private static String blankToNull(String value) {
+        return value == null || value.isBlank() ? null : value;
     }
 }
