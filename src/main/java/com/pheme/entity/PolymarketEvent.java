@@ -43,10 +43,13 @@ public class PolymarketEvent {
 
     private Boolean closed;
 
+    @Column(precision = 24, scale = 6)
     private BigDecimal liquidity;
 
+    @Column(precision = 24, scale = 6)
     private BigDecimal volume;
 
+    @Column(precision = 24, scale = 6)
     private BigDecimal openInterest;
 
     private OffsetDateTime startDate;

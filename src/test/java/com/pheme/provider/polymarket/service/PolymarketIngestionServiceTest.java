@@ -99,7 +99,24 @@ class PolymarketIngestionServiceTest {
         verify(polymarketClient).getEvents(PAGE_SIZE, 2, true, false);
         verify(polymarketClient).getEvents(PAGE_SIZE, 4, true, false);
         verify(polymarketClient, never()).getEvents(PAGE_SIZE, 6, true, false);
-        verify(eventRepository, never()).findByClosedFalse();
+    }
+
+    @Test
+    void ingestStoppedAtMaxPagesOnlyRefreshesEventsPastEndDate() {
+        when(polymarketClient.getEvents(anyInt(), anyInt(), any(Boolean.class), any(Boolean.class)))
+                .thenAnswer(inv -> List.of(eventDto("a" + inv.getArgument(1)), eventDto("b" + inv.getArgument(1))));
+        PolymarketEvent ended = new PolymarketEvent();
+        ended.setPolymarketId("ended");
+        ended.setEndDate(OffsetDateTime.now().minusHours(1));
+        PolymarketEvent future = new PolymarketEvent();
+        future.setPolymarketId("future");
+        future.setEndDate(OffsetDateTime.now().plusDays(1));
+        when(eventRepository.findByClosedFalse()).thenReturn(List.of(ended, future));
+
+        ingestionService.ingest();
+
+        verify(polymarketClient).getEvent("ended");
+        verify(polymarketClient, never()).getEvent("future");
     }
 
     @Test

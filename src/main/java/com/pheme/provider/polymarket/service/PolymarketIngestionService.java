@@ -78,9 +78,7 @@ public class PolymarketIngestionService {
                 }
             }
 
-            if (fetchedAllOpenEvents) {
-                refreshEventsNoLongerOpen(seenEventIds);
-            }
+            refreshEventsNoLongerOpen(seenEventIds, fetchedAllOpenEvents);
             log.info("Polymarket ingestion completed: {} events, {} markets", eventCount, marketCount);
         } catch (Exception ex) {
             log.error("Polymarket ingestion failed", ex);
@@ -111,9 +109,12 @@ public class PolymarketIngestionService {
         return saveMarket(dto, null);
     }
 
-    private void refreshEventsNoLongerOpen(Set<String> openEventIds) {
+    private void refreshEventsNoLongerOpen(Set<String> openEventIds, boolean fetchedAllOpenEvents) {
+        OffsetDateTime now = OffsetDateTime.now();
         for (PolymarketEvent stored : eventRepository.findByClosedFalse()) {
-            if (!openEventIds.contains(stored.getPolymarketId())) {
+            boolean mayHaveClosed = fetchedAllOpenEvents
+                    || (stored.getEndDate() != null && !stored.getEndDate().isAfter(now));
+            if (mayHaveClosed && !openEventIds.contains(stored.getPolymarketId())) {
                 ingestEvent(stored.getPolymarketId());
             }
         }

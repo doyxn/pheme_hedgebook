@@ -56,8 +56,10 @@ public class PolymarketMarket {
     @Column(precision = 19, scale = 6)
     private BigDecimal bestAsk;
 
+    @Column(precision = 24, scale = 6)
     private BigDecimal volume;
 
+    @Column(precision = 24, scale = 6)
     private BigDecimal liquidity;
 
     private Boolean active;
