@@ -17,6 +17,8 @@ public class KalshiEventResponse {
     @JsonProperty("series_ticker")
     private String seriesTicker;
 
+    private String title;
+
     @JsonProperty("sub_title")
     private String subTitle;
 

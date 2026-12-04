@@ -1,19 +1,15 @@
 package com.pheme.entity;
 
-import jakarta.persistence.CascadeType;
 import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
 import jakarta.persistence.GeneratedValue;
 import jakarta.persistence.GenerationType;
 import jakarta.persistence.Id;
-import jakarta.persistence.OneToMany;
 import jakarta.persistence.Table;
 import lombok.Getter;
 import lombok.Setter;
 
 import java.time.OffsetDateTime;
-import java.util.ArrayList;
-import java.util.List;
 
 @Entity
 @Table(name = "kalshi_event")
@@ -28,18 +24,25 @@ public class KalshiEvent {
     @Column(unique = true, nullable = false)
     private String eventTicker;
 
+    private String seriesTicker;
+
+    @Column(columnDefinition = "TEXT")
     private String title;
+
+    @Column(columnDefinition = "TEXT")
+    private String subTitle;
 
     private String category;
 
-    private String status;
+    private Boolean mutuallyExclusive;
 
-    private OffsetDateTime closeTime;
+    private OffsetDateTime strikeDate;
+
+    private String strikePeriod;
+
+    private OffsetDateTime lastUpdatedTs;
 
     private OffsetDateTime createdAt;
 
     private OffsetDateTime updatedAt;
-
-    @OneToMany(mappedBy = "event", cascade = CascadeType.ALL, orphanRemoval = true)
-    private List<KalshiMarket> markets = new ArrayList<>();
 }

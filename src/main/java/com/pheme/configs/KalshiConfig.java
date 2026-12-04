@@ -12,6 +12,7 @@ public class KalshiConfig {
     public WebClient kalshiWebClient(@Value("${kalshi.api.base-url:https://api.elections.kalshi.com/trade-api/v2}") String baseUrl) {
         return WebClient.builder()
                 .baseUrl(baseUrl)
+                .codecs(configurer -> configurer.defaultCodecs().maxInMemorySize(16 * 1024 * 1024))
                 .build();
     }
 }
