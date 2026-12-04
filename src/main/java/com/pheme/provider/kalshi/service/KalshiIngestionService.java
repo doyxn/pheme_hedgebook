@@ -140,15 +140,25 @@ public class KalshiIngestionService {
 
         for (int i = 0; i < stale.size(); i += REFRESH_BATCH_SIZE) {
             List<String> batch = stale.subList(i, Math.min(i + REFRESH_BATCH_SIZE, stale.size()));
-            GetMarketsResponse response = kalshiClient.getMarketsByTickers(batch);
-            if (response == null || response.getMarkets() == null) {
-                continue;
-            }
-            for (KalshiMarketResponse dto : response.getMarkets()) {
-                KalshiEvent event = eventRepository.findByEventTicker(dto.getEventTicker()).orElse(null);
-                saveMarket(dto, event);
+            Set<String> found = saveRefreshedMarkets(kalshiClient.getMarketsByTickers(batch));
+            List<String> archived = batch.stream().filter(ticker -> !found.contains(ticker)).toList();
+            if (!archived.isEmpty()) {
+                saveRefreshedMarkets(kalshiClient.getHistoricalMarketsByTickers(archived));
             }
         }
+    }
+
+    private Set<String> saveRefreshedMarkets(GetMarketsResponse response) {
+        Set<String> saved = new HashSet<>();
+        if (response == null || response.getMarkets() == null) {
+            return saved;
+        }
+        for (KalshiMarketResponse dto : response.getMarkets()) {
+            KalshiEvent event = eventRepository.findByEventTicker(dto.getEventTicker()).orElse(null);
+            saveMarket(dto, event);
+            saved.add(dto.getTicker());
+        }
+        return saved;
     }
 
     private KalshiEvent saveEvent(KalshiEventResponse dto) {

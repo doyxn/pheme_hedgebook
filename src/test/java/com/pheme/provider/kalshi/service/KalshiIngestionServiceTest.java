@@ -245,6 +245,28 @@ class KalshiIngestionServiceTest {
         verifyNoInteractions(marketRepository);
     }
 
+    @Test
+    void ingestRefreshFallsBackToHistoricalMarketsForArchivedTickers() {
+        KalshiMarket archived = new KalshiMarket();
+        archived.setTicker("ARCH");
+        archived.setStatus("determined");
+        when(kalshiClient.getEvents(PAGE_SIZE, null, "open", true)).thenReturn(eventsPage(null));
+        when(marketRepository.findByStatusNotIn(KalshiIngestionService.FINAL_MARKET_STATUSES))
+                .thenReturn(List.of(archived));
+        when(marketRepository.findByTicker("ARCH")).thenReturn(Optional.of(archived));
+        when(kalshiClient.getMarketsByTickers(List.of("ARCH"))).thenReturn(new GetMarketsResponse());
+        KalshiMarketResponse finalized = market("ARCH", "E0");
+        finalized.setStatus("finalized");
+        GetMarketsResponse historical = new GetMarketsResponse();
+        historical.setMarkets(List.of(finalized));
+        when(kalshiClient.getHistoricalMarketsByTickers(List.of("ARCH"))).thenReturn(historical);
+
+        ingestionService.ingest();
+
+        assertThat(archived.getStatus()).isEqualTo("finalized");
+        verify(marketRepository).save(archived);
+    }
+
     private static GetEventsResponse eventsPage(String cursor, KalshiEventResponse... events) {
         GetEventsResponse response = new GetEventsResponse();
         response.setCursor(cursor);

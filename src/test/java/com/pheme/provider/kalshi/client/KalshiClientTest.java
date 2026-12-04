@@ -125,6 +125,36 @@ class KalshiClientTest {
     }
 
     @Test
+    void getHistoricalMarketsByTickersUsesHistoricalEndpoint() {
+        clientReturning("{\"markets\":[]}").getHistoricalMarketsByTickers(List.of("A"));
+
+        assertThat(lastRequest.get().url().getPath()).isEqualTo("/trade-api/v2/historical/markets");
+        assertThat(lastRequest.get().url().getQuery()).isEqualTo("limit=1&tickers=A");
+    }
+
+    @Test
+    void getMarketFallsBackToHistoricalMarketOn404() {
+        List<String> paths = new java.util.ArrayList<>();
+        WebClient webClient = WebClient.builder()
+                .baseUrl("https://api.elections.kalshi.com/trade-api/v2")
+                .exchangeFunction(request -> {
+                    paths.add(request.url().getPath());
+                    boolean historical = request.url().getPath().contains("/historical/");
+                    return Mono.just(ClientResponse.create(historical ? HttpStatus.OK : HttpStatus.NOT_FOUND)
+                            .header(HttpHeaders.CONTENT_TYPE, MediaType.APPLICATION_JSON_VALUE)
+                            .body(historical ? "{\"market\":" + MARKET_JSON + "}" : "{}")
+                            .build());
+                })
+                .build();
+
+        GetMarketResponse response = new KalshiClient(webClient).getMarket("KXELONMARS-99");
+
+        assertThat(paths).containsExactly(
+                "/trade-api/v2/markets/KXELONMARS-99", "/trade-api/v2/historical/markets/KXELONMARS-99");
+        assertThat(response.getMarket().getTicker()).isEqualTo("KXELONMARS-99");
+    }
+
+    @Test
     void singleItemLookupsReturnNullOn404() {
         KalshiClient client = clientReturning(HttpStatus.NOT_FOUND, "{\"error\":{\"code\":\"not_found\"}}");
 

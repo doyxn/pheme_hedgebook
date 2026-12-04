@@ -50,8 +50,16 @@ public class KalshiClient {
     }
 
     public GetMarketsResponse getMarketsByTickers(Collection<String> tickers) {
+        return getMarketsByTickers("/markets", tickers);
+    }
+
+    public GetMarketsResponse getHistoricalMarketsByTickers(Collection<String> tickers) {
+        return getMarketsByTickers("/historical/markets", tickers);
+    }
+
+    private GetMarketsResponse getMarketsByTickers(String path, Collection<String> tickers) {
         return webClient.get()
-                .uri(uriBuilder -> uriBuilder.path("/markets")
+                .uri(uriBuilder -> uriBuilder.path(path)
                         .queryParam("limit", tickers.size())
                         .queryParam("tickers", String.join(",", tickers))
                         .build())
@@ -74,8 +82,16 @@ public class KalshiClient {
                 .uri("/markets/{ticker}", marketTicker)
                 .retrieve()
                 .bodyToMono(GetMarketResponse.class)
-                .onErrorResume(WebClientResponseException.NotFound.class, ex -> Mono.empty())
+                .onErrorResume(WebClientResponseException.NotFound.class, ex -> getHistoricalMarket(marketTicker))
                 .block();
+    }
+
+    private Mono<GetMarketResponse> getHistoricalMarket(String marketTicker) {
+        return webClient.get()
+                .uri("/historical/markets/{ticker}", marketTicker)
+                .retrieve()
+                .bodyToMono(GetMarketResponse.class)
+                .onErrorResume(WebClientResponseException.NotFound.class, ex -> Mono.empty());
     }
 
     public GetSeriesResponse getSeries(String seriesTicker) {
