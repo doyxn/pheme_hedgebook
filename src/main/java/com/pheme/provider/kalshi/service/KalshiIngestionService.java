@@ -30,7 +30,7 @@ public class KalshiIngestionService {
     private static final Logger log = LoggerFactory.getLogger(KalshiIngestionService.class);
 
     static final String OPEN_EVENT_STATUS = "open";
-    static final List<String> OPEN_MARKET_STATUSES = List.of("initialized", "inactive", "active");
+    static final List<String> FINAL_MARKET_STATUSES = List.of("finalized");
     static final int REFRESH_BATCH_SIZE = 100;
 
     private final KalshiClient kalshiClient;
@@ -93,9 +93,7 @@ public class KalshiIngestionService {
                 }
             }
 
-            if (fetchedAllOpenEvents) {
-                refreshMarketsNoLongerOpen(seenMarketTickers);
-            }
+            refreshUnsettledMarkets(seenMarketTickers, fetchedAllOpenEvents);
             log.info("Kalshi ingestion completed: {} events, {} markets", eventCount, marketCount);
         } catch (Exception ex) {
             log.error("Kalshi ingestion failed", ex);
@@ -131,10 +129,13 @@ public class KalshiIngestionService {
         return saveMarket(dto, event);
     }
 
-    private void refreshMarketsNoLongerOpen(Set<String> openMarketTickers) {
-        List<String> stale = marketRepository.findByStatusIn(OPEN_MARKET_STATUSES).stream()
+    private void refreshUnsettledMarkets(Set<String> seenMarketTickers, boolean fetchedAllOpenEvents) {
+        OffsetDateTime now = OffsetDateTime.now();
+        List<String> stale = marketRepository.findByStatusNotIn(FINAL_MARKET_STATUSES).stream()
+                .filter(market -> !seenMarketTickers.contains(market.getTicker()))
+                .filter(market -> fetchedAllOpenEvents
+                        || (market.getCloseTime() != null && !market.getCloseTime().isAfter(now)))
                 .map(KalshiMarket::getTicker)
-                .filter(ticker -> !openMarketTickers.contains(ticker))
                 .toList();
 
         for (int i = 0; i < stale.size(); i += REFRESH_BATCH_SIZE) {

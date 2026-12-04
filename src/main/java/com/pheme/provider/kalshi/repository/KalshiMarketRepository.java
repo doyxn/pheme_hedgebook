@@ -14,5 +14,5 @@ public interface KalshiMarketRepository extends JpaRepository<KalshiMarket, Long
 
     List<KalshiMarket> findByStatus(String status);
 
-    List<KalshiMarket> findByStatusIn(Collection<String> statuses);
+    List<KalshiMarket> findByStatusNotIn(Collection<String> statuses);
 }

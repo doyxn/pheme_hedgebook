@@ -91,19 +91,51 @@ class KalshiIngestionServiceTest {
         assertThat(first.getEvent().getEventTicker()).isEqualTo("E1");
         assertThat(first.getYesBid()).isEqualByComparingTo("0.4200");
         assertThat(first.getVolume()).isEqualByComparingTo("1234.50");
-        verify(marketRepository).findByStatusIn(KalshiIngestionService.OPEN_MARKET_STATUSES);
+        verify(marketRepository).findByStatusNotIn(KalshiIngestionService.FINAL_MARKET_STATUSES);
     }
 
     @Test
-    void ingestStopsAtMaxPagesAndSkipsStaleRefresh() {
+    void ingestStoppedAtMaxPagesOnlyRefreshesMarketsPastCloseTime() {
         when(kalshiClient.getEvents(anyInt(), any(), anyString(), anyBoolean()))
                 .thenReturn(eventsPage("next", event("E1")));
+        KalshiMarket pastClose = new KalshiMarket();
+        pastClose.setTicker("PAST");
+        pastClose.setStatus("active");
+        pastClose.setCloseTime(OffsetDateTime.now().minusHours(1));
+        KalshiMarket futureClose = new KalshiMarket();
+        futureClose.setTicker("FUTURE");
+        futureClose.setStatus("active");
+        futureClose.setCloseTime(OffsetDateTime.now().plusDays(1));
+        when(marketRepository.findByStatusNotIn(KalshiIngestionService.FINAL_MARKET_STATUSES))
+                .thenReturn(List.of(pastClose, futureClose));
+        when(kalshiClient.getMarketsByTickers(List.of("PAST"))).thenReturn(new GetMarketsResponse());
 
         KalshiIngestionResult result = ingestionService.ingest();
 
         assertThat(result.eventsIngested()).isEqualTo(MAX_PAGES);
         verify(kalshiClient, times(MAX_PAGES)).getEvents(anyInt(), any(), anyString(), anyBoolean());
-        verify(marketRepository, never()).findByStatusIn(any());
+        verify(kalshiClient).getMarketsByTickers(List.of("PAST"));
+    }
+
+    @Test
+    void ingestKeepsRefreshingClosedMarketsUntilFinalized() {
+        KalshiMarket determined = new KalshiMarket();
+        determined.setTicker("DET");
+        determined.setStatus("determined");
+        when(kalshiClient.getEvents(PAGE_SIZE, null, "open", true)).thenReturn(eventsPage(null));
+        when(marketRepository.findByStatusNotIn(KalshiIngestionService.FINAL_MARKET_STATUSES))
+                .thenReturn(List.of(determined));
+        when(marketRepository.findByTicker("DET")).thenReturn(Optional.of(determined));
+        KalshiMarketResponse finalized = market("DET", "E0");
+        finalized.setStatus("finalized");
+        GetMarketsResponse refreshed = new GetMarketsResponse();
+        refreshed.setMarkets(List.of(finalized));
+        when(kalshiClient.getMarketsByTickers(List.of("DET"))).thenReturn(refreshed);
+
+        ingestionService.ingest();
+
+        assertThat(determined.getStatus()).isEqualTo("finalized");
+        verify(marketRepository).save(determined);
     }
 
     @Test
@@ -131,7 +163,7 @@ class KalshiIngestionServiceTest {
         stale.setStatus("active");
         when(kalshiClient.getEvents(PAGE_SIZE, null, "open", true))
                 .thenReturn(eventsPage(null, event("E1", market("M1", "E1"))));
-        when(marketRepository.findByStatusIn(KalshiIngestionService.OPEN_MARKET_STATUSES)).thenReturn(List.of(seen, stale));
+        when(marketRepository.findByStatusNotIn(KalshiIngestionService.FINAL_MARKET_STATUSES)).thenReturn(List.of(seen, stale));
         when(marketRepository.findByTicker("OLD")).thenReturn(Optional.of(stale));
         KalshiMarketResponse closed = market("OLD", "E0");
         closed.setStatus("finalized");
